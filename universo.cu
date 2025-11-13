@@ -39,7 +39,7 @@ __global__ void imprimir_galaxia_sincronizada(unsigned long long seed,
 int main() {
     unsigned long long seed = static_cast<unsigned long long>(time(nullptr));
     dim3 grid(10);   
-    dim3 block(10); 
+    dim3 block(256); 
     size_t shmem = block.x * sizeof(int);
 
     int num_galaxias = grid.x;
