@@ -2,34 +2,33 @@
 #include <ctime>
 #include <curand_kernel.h>
 
+
 __global__ void imprimir_galaxia_sincronizada(unsigned long long seed) {
     int num_bloque = blockIdx.x;
     int num_hilo_de_bloque = threadIdx.x;
+    int dim = blockDim.x;
     int gid = num_bloque * blockDim.x + num_hilo_de_bloque;
-
+    
     extern __shared__ int brillo_shared[];
+    __shared__ float promedio_brillo;
+    if(num_hilo_de_bloque == 0){
+        promedio_brillo = 0.0f;
+    }
+    
+    __syncthreads();
 
     curandStatePhilox4_32_10_t state;
     curand_init(seed, gid, 0, &state);
 
     int brillo = curand(&state) % 10;
     brillo_shared[num_hilo_de_bloque] = brillo;
-
-    __syncthreads();
-
-    if (num_bloque != 0 && num_hilo_de_bloque == 0) {
-        unsigned long long start = clock64();
-        while (clock64() - start < 1e9);
-    }
+    float promedio_hilo = float(brillo_shared[num_hilo_de_bloque])/float(dim);
+    atomicAdd(&promedio_brillo, promedio_hilo);
 
     __syncthreads();
 
     if (num_hilo_de_bloque == 0) {
-        printf("Galaxia %d completa: \n", num_bloque);
-        for (int i = 0; i < blockDim.x; ++i) {
-            printf("* Estrella %d - Brillo %d\n",
-                   i, brillo_shared[i]);
-        }
+        printf("Galaxia %d completa - Brillo promedio: %.2f \n", num_bloque, promedio_brillo);
     }
 }
 
