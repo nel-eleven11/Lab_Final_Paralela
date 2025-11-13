@@ -2,29 +2,44 @@
 #include <ctime>
 #include <curand_kernel.h>
 
-__global__ void imprimir_brillos(unsigned long long seed) {
+__global__ void imprimir_galaxia_sincronizada(unsigned long long seed) {
     int num_bloque = blockIdx.x;
     int num_hilo_de_bloque = threadIdx.x;
     int gid = num_bloque * blockDim.x + num_hilo_de_bloque;
 
-    // Estado Philox por hilo
+    extern __shared__ int brillo_shared[];
+
     curandStatePhilox4_32_10_t state;
     curand_init(seed, gid, 0, &state);
 
-    // Entero uniforme en [0, 9]
     int brillo = curand(&state) % 10;
+    brillo_shared[num_hilo_de_bloque] = brillo;
 
-    printf("Galaxia %d - Estrella %d - Brillo %d\n",
-           num_bloque, num_hilo_de_bloque, brillo);
+    __syncthreads();
+
+    if (num_bloque != 0 && num_hilo_de_bloque == 0) {
+        unsigned long long start = clock64();
+        while (clock64() - start < 1e9);
+    }
+
+    __syncthreads();
+
+    if (num_hilo_de_bloque == 0) {
+        printf("Galaxia %d completa: \n", num_bloque);
+        for (int i = 0; i < blockDim.x; ++i) {
+            printf("* Estrella %d - Brillo %d\n",
+                   i, brillo_shared[i]);
+        }
+    }
 }
 
 int main() {
     unsigned long long seed = static_cast<unsigned long long>(time(nullptr));
+    dim3 grid(2);
+    dim3 block(10);
+    size_t shmem = block.x * sizeof(int);
 
-    dim3 grid(2);   // 2 bloques
-    dim3 block(10); // 10 hilos por bloque
-
-    imprimir_brillos<<<grid, block>>>(seed);
+    imprimir_galaxia_sincronizada<<<grid, block, shmem>>>(seed);
     cudaDeviceSynchronize();
     return 0;
 }
